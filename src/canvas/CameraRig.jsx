@@ -3,12 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import usePlayerStore from '../store/usePlayerStore';
 
-const CARD_COUNT = 7;
+const VISIBLE = 7;
 const ARC_RADIUS = 7;
-const ARC_SPREAD = Math.PI * 0.7;
+const ARC_SPREAD = Math.PI * 0.72;
 
-function getCardPosition(index) {
-  const angle = -ARC_SPREAD / 2 + (index / (CARD_COUNT - 1)) * ARC_SPREAD;
+function getSlotPosition(slotIndex) {
+  const angle =
+    -ARC_SPREAD / 2 + (slotIndex / (VISIBLE - 1)) * ARC_SPREAD;
   return new THREE.Vector3(
     Math.sin(angle) * ARC_RADIUS,
     0,
@@ -16,39 +17,46 @@ function getCardPosition(index) {
   );
 }
 
-const DEFAULT_LOOK = new THREE.Vector3(0, 0, 0);
-const LERP_FACTOR = 0.04;
+const LERP = 0.045;
 
 export default function CameraRig() {
   const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3());
-  const targetLook = useRef(new THREE.Vector3());
+  const targetPos = useRef(new THREE.Vector3(0, 0.5, 14));
+  const targetLook = useRef(new THREE.Vector3(0, 0, 0));
   const currentLook = useRef(new THREE.Vector3(0, 0, 0));
 
   useFrame(({ clock }) => {
-    const selectedIndex = usePlayerStore.getState().selectedIndex;
+    const { selectedIndex, currentIndex, tracks } =
+      usePlayerStore.getState();
+    const t = clock.elapsedTime;
 
     if (selectedIndex !== null) {
-      const cardPos = getCardPosition(selectedIndex);
+      // Determine which slot the selected card occupies
+      const mid = Math.floor(VISIBLE / 2);
+      const offset =
+        ((selectedIndex - currentIndex + tracks.length + mid) %
+          tracks.length) -
+        mid;
+      const slot = Math.max(0, Math.min(VISIBLE - 1, offset + mid));
+      const cardPos = getSlotPosition(slot);
+
+      // Fly in toward selected card
       const dir = cardPos.clone().normalize();
-      targetPos.current.copy(cardPos).sub(dir.multiplyScalar(3.5));
-      targetPos.current.y = 0.3;
+      targetPos.current.copy(cardPos).sub(dir.multiplyScalar(3.2));
+      targetPos.current.y = 0.25;
       targetLook.current.copy(cardPos);
     } else {
-      const sway = Math.sin(clock.elapsedTime * 0.3) * 0.15;
-      targetPos.current.set(
-        sway,
-        0.5 + Math.sin(clock.elapsedTime * 0.2) * 0.1,
-        14
-      );
-      targetLook.current.copy(DEFAULT_LOOK);
+      // Default overview with gentle sway
+      const sx = Math.sin(t * 0.25) * 0.2;
+      const sy = Math.sin(t * 0.18) * 0.08;
+      targetPos.current.set(sx, 0.5 + sy, 14);
+      targetLook.current.set(0, 0, 0);
     }
 
-    camera.position.lerp(targetPos.current, LERP_FACTOR);
-    currentLook.current.lerp(targetLook.current, LERP_FACTOR);
+    camera.position.lerp(targetPos.current, LERP);
+    currentLook.current.lerp(targetLook.current, LERP);
     camera.lookAt(currentLook.current);
   });
 
   return null;
 }
-

@@ -2,37 +2,44 @@ import { useMemo } from 'react';
 import TrackCard from './TrackCard';
 import usePlayerStore from '../store/usePlayerStore';
 
-const VISIBLE_COUNT = 7;
+const VISIBLE = 7;
 const ARC_RADIUS = 7;
-const ARC_SPREAD = Math.PI * 0.7;
+const ARC_SPREAD = Math.PI * 0.72;
 
 export default function CardCarousel() {
   const tracks = usePlayerStore((s) => s.tracks);
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const activeCardId = usePlayerStore((s) => s.activeCardId);
+  const selectedIndex = usePlayerStore((s) => s.selectedIndex);
   const selectTrack = usePlayerStore((s) => s.selectTrack);
 
+  // Show a sliding window of 7 cards centered on currentIndex
   const visibleTracks = useMemo(() => {
-    const middle = Math.floor(VISIBLE_COUNT / 2);
-    return Array.from({ length: VISIBLE_COUNT }, (_, slot) => {
-      const index = (currentIndex + slot - middle + tracks.length) % tracks.length;
-      return { track: tracks[index], index };
+    const mid = Math.floor(VISIBLE / 2);
+    return Array.from({ length: VISIBLE }, (_, slot) => {
+      const idx =
+        (currentIndex + slot - mid + tracks.length) % tracks.length;
+      return { track: tracks[idx], index: idx };
     });
   }, [currentIndex, tracks]);
 
-  const cardTransforms = useMemo(() => {
-    return visibleTracks.map((_, i) => {
-      const angle = -ARC_SPREAD / 2 + (i / (VISIBLE_COUNT - 1)) * ARC_SPREAD;
-      const x = Math.sin(angle) * ARC_RADIUS;
-      const z = Math.cos(angle) * ARC_RADIUS;
-      const rotY = angle;
-      return {
-        position: [x, 0, z],
-        rotation: [0, rotY, 0],
-      };
-    });
-  }, [visibleTracks]);
+  // Compute arc positions for the 7 visible slots
+  const transforms = useMemo(
+    () =>
+      Array.from({ length: VISIBLE }, (_, i) => {
+        const angle =
+          -ARC_SPREAD / 2 + (i / (VISIBLE - 1)) * ARC_SPREAD;
+        return {
+          position: [
+            Math.sin(angle) * ARC_RADIUS,
+            0,
+            Math.cos(angle) * ARC_RADIUS,
+          ],
+          rotation: [0, angle, 0],
+        };
+      }),
+    []
+  );
 
   return (
     <group>
@@ -41,10 +48,10 @@ export default function CardCarousel() {
           key={track.id}
           track={track}
           index={index}
-          position={cardTransforms[slot].position}
-          rotation={cardTransforms[slot].rotation}
-          isSelected={activeCardId === track.id}
-          hasActiveCard={activeCardId !== null}
+          position={transforms[slot].position}
+          rotation={transforms[slot].rotation}
+          isSelected={selectedIndex === index}
+          hasActiveCard={selectedIndex !== null}
           isCurrentlyPlaying={isPlaying && currentIndex === index}
           onClick={selectTrack}
         />
@@ -52,4 +59,3 @@ export default function CardCarousel() {
     </group>
   );
 }
-

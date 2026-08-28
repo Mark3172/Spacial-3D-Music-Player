@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import PulseRing from './PulseRing';
 import useAlbumArt from '../hooks/useAlbumArt';
 
-const CARD_WIDTH = 2.4;
-const CARD_HEIGHT = 3.0;
-const CARD_DEPTH = 0.08;
+const CARD_W = 2.4;
+const CARD_H = 3.0;
+const CARD_D = 0.06;
 
 export default function TrackCard({
   track,
@@ -22,94 +22,94 @@ export default function TrackCard({
   const groupRef = useRef();
   const cardRef = useRef();
   const glowRef = useRef();
-  const artMeshRef = useRef();
+  const artRef = useRef();
   const [hovered, setHovered] = useState(false);
   const { artUrl } = useAlbumArt(track.title, track.artist);
 
+  // Load album art texture
   useEffect(() => {
-    if (!artUrl || !artMeshRef.current) return undefined;
-    const texture = new THREE.TextureLoader().load(artUrl);
-    artMeshRef.current.material.map = texture;
-    artMeshRef.current.material.needsUpdate = true;
-    return () => texture.dispose();
+    if (!artUrl || !artRef.current) return undefined;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    const tex = loader.load(artUrl, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+    });
+    artRef.current.material.map = tex;
+    artRef.current.material.color.set('#ffffff');
+    artRef.current.material.needsUpdate = true;
+    return () => tex.dispose();
   }, [artUrl]);
 
-
   const tiltTarget = useRef({ x: 0, y: 0 });
-  const currentTilt = useRef({ x: 0, y: 0 });
+  const tiltCurrent = useRef({ x: 0, y: 0 });
 
-  const accentColor = useMemo(() => new THREE.Color(track.color), [track.color]);
-  const darkColor = useMemo(
-    () => new THREE.Color(track.color).multiplyScalar(0.3),
+  const accent = useMemo(() => new THREE.Color(track.color), [track.color]);
+  const dark = useMemo(
+    () => new THREE.Color(track.color).multiplyScalar(0.25),
     [track.color]
   );
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
+    const t = clock.elapsedTime;
 
-    const lerpFactor = 0.08;
-    currentTilt.current.x += (tiltTarget.current.x - currentTilt.current.x) * lerpFactor;
-    currentTilt.current.y += (tiltTarget.current.y - currentTilt.current.y) * lerpFactor;
+    // Smooth tilt lerp
+    tiltCurrent.current.x +=
+      (tiltTarget.current.x - tiltCurrent.current.x) * 0.08;
+    tiltCurrent.current.y +=
+      (tiltTarget.current.y - tiltCurrent.current.y) * 0.08;
 
     if (cardRef.current) {
-      cardRef.current.rotation.x = currentTilt.current.x;
-      cardRef.current.rotation.y = currentTilt.current.y;
+      cardRef.current.rotation.x = tiltCurrent.current.x;
+      cardRef.current.rotation.y = tiltCurrent.current.y;
     }
 
-    if (isCurrentlyPlaying && cardRef.current) {
-      const pulse = Math.sin(clock.elapsedTime * 2.5) * 0.015 + 1;
-      cardRef.current.scale.setScalar(pulse);
-    } else if (cardRef.current) {
-      const restingScale = hasActiveCard && !isSelected ? 0.86 : 1;
-      cardRef.current.scale.lerp(new THREE.Vector3(restingScale, restingScale, restingScale), 0.05);
+    // Scale: pulse when playing, shrink when background, normal otherwise
+    if (cardRef.current) {
+      let targetScale = 1;
+      if (isCurrentlyPlaying) {
+        targetScale = 1 + Math.sin(t * 2.5) * 0.018;
+      } else if (hasActiveCard && !isSelected) {
+        targetScale = 0.88;
+      }
+      const s = cardRef.current.scale.x;
+      const newS = s + (targetScale - s) * 0.06;
+      cardRef.current.scale.setScalar(newS);
     }
 
-    if (artMeshRef.current) {
-      const coverPulse = isCurrentlyPlaying
-        ? Math.sin(clock.elapsedTime * 2.5) * 0.018 + 1
-        : 1;
-      artMeshRef.current.scale.setScalar(coverPulse);
-    }
-
+    // Glow intensity
     if (glowRef.current) {
-      const targetIntensity = isCurrentlyPlaying
-        ? 0.8 + Math.sin(clock.elapsedTime * 3) * 0.3
-        : hovered
-          ? 0.5
-          : hasActiveCard && !isSelected
-            ? 0.03
-            : 0.15;
+      let target = 0.08;
+      if (isCurrentlyPlaying) {
+        target = 0.5 + Math.sin(t * 3) * 0.2;
+      } else if (hovered) {
+        target = 0.35;
+      } else if (hasActiveCard && !isSelected) {
+        target = 0.02;
+      }
       glowRef.current.material.opacity +=
-        (targetIntensity - glowRef.current.material.opacity) * 0.08;
+        (target - glowRef.current.material.opacity) * 0.07;
+    }
+
+    // Floating bob for selected card
+    if (groupRef.current && isSelected) {
+      groupRef.current.position.y =
+        position[1] + Math.sin(t * 1.5) * 0.06;
+    } else if (groupRef.current) {
+      groupRef.current.position.y +=
+        (position[1] - groupRef.current.position.y) * 0.05;
     }
   });
 
   const handlePointerMove = (e) => {
     e.stopPropagation();
-    const point = e.point;
     if (!groupRef.current) return;
-
-    const worldPos = new THREE.Vector3();
-    groupRef.current.getWorldPosition(worldPos);
-
-    const offsetX = (point.x - worldPos.x) / (CARD_WIDTH / 2);
-    const offsetY = (point.y - worldPos.y) / (CARD_HEIGHT / 2);
-
-    tiltTarget.current.x = -offsetY * 0.12;
-    tiltTarget.current.y = offsetX * 0.12;
-  };
-
-  const handlePointerEnter = (e) => {
-    e.stopPropagation();
-    setHovered(true);
-    document.body.style.cursor = 'pointer';
-  };
-
-  const handlePointerLeave = (e) => {
-    e.stopPropagation();
-    setHovered(false);
-    tiltTarget.current = { x: 0, y: 0 };
-    document.body.style.cursor = 'default';
+    const wp = new THREE.Vector3();
+    groupRef.current.getWorldPosition(wp);
+    const ox = (e.point.x - wp.x) / (CARD_W / 2);
+    const oy = (e.point.y - wp.y) / (CARD_H / 2);
+    tiltTarget.current.x = -oy * 0.15;
+    tiltTarget.current.y = ox * 0.15;
   };
 
   return (
@@ -122,42 +122,69 @@ export default function TrackCard({
           window.dispatchEvent(new Event('player:play'));
         }}
         onPointerMove={handlePointerMove}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
+        onPointerEnter={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerLeave={(e) => {
+          e.stopPropagation();
+          setHovered(false);
+          tiltTarget.current = { x: 0, y: 0 };
+          document.body.style.cursor = 'default';
+        }}
       >
-        {/* Glow plane behind card */}
-        <mesh ref={glowRef} position={[0, 0, -0.1]} scale={[CARD_WIDTH + 0.3, CARD_HEIGHT + 0.3, 1]}>
+        {/* Glow plane */}
+        <mesh
+          ref={glowRef}
+          position={[0, 0, -0.08]}
+          scale={[CARD_W + 0.5, CARD_H + 0.5, 1]}
+        >
           <planeGeometry />
-          <meshBasicMaterial color={accentColor} transparent opacity={0.15} toneMapped={false} />
+          <meshBasicMaterial
+            color={accent}
+            transparent
+            opacity={0.08}
+            toneMapped={false}
+            depthWrite={false}
+          />
         </mesh>
 
-        {/* Card body */}
+        {/* Card body — frosted glass look */}
         <RoundedBox
-          args={[CARD_WIDTH, CARD_HEIGHT, CARD_DEPTH]}
-          radius={0.08}
+          args={[CARD_W, CARD_H, CARD_D]}
+          radius={0.1}
           smoothness={4}
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color={darkColor} metalness={0.3} roughness={0.6} envMapIntensity={0.5} />
+          <meshPhysicalMaterial
+            color={dark}
+            metalness={0.15}
+            roughness={0.5}
+            clearcoat={0.6}
+            clearcoatRoughness={0.3}
+            envMapIntensity={0.8}
+          />
         </RoundedBox>
 
-        {/* Album art color block */}
-        <mesh position={[0, 0.3, CARD_DEPTH / 2 + 0.001]}>
-          <planeGeometry args={[CARD_WIDTH - 0.3, CARD_HEIGHT - 0.9]} />
-          <meshBasicMaterial color={accentColor} toneMapped={false} />
+        {/* Accent color fallback / border glow */}
+        <mesh position={[0, 0.3, CARD_D / 2 + 0.001]}>
+          <planeGeometry args={[CARD_W - 0.3, CARD_H - 0.85]} />
+          <meshBasicMaterial color={accent} toneMapped={false} />
         </mesh>
 
-        <mesh ref={artMeshRef} position={[0, 0.3, CARD_DEPTH / 2 + 0.004]}>
-          <planeGeometry args={[CARD_WIDTH - 0.3, CARD_HEIGHT - 0.9]} />
-          <meshBasicMaterial color={accentColor} toneMapped={false} />
+        {/* Album art overlay */}
+        <mesh ref={artRef} position={[0, 0.3, CARD_D / 2 + 0.003]}>
+          <planeGeometry args={[CARD_W - 0.3, CARD_H - 0.85]} />
+          <meshBasicMaterial color={accent} toneMapped={false} />
         </mesh>
 
         {/* Track title */}
         <Text
-          position={[0, -1.05, CARD_DEPTH / 2 + 0.01]}
-          fontSize={0.16}
-          maxWidth={CARD_WIDTH - 0.4}
+          position={[0, -1.05, CARD_D / 2 + 0.01]}
+          fontSize={0.15}
+          maxWidth={CARD_W - 0.4}
           textAlign="center"
           color="#ffffff"
           anchorY="top"
@@ -167,21 +194,19 @@ export default function TrackCard({
 
         {/* Artist */}
         <Text
-          position={[0, -1.3, CARD_DEPTH / 2 + 0.01]}
-          fontSize={0.11}
-          maxWidth={CARD_WIDTH - 0.4}
+          position={[0, -1.28, CARD_D / 2 + 0.01]}
+          fontSize={0.1}
+          maxWidth={CARD_W - 0.4}
           textAlign="center"
-          color="rgba(255,255,255,0.5)"
+          color="rgba(255,255,255,0.45)"
           anchorY="top"
         >
           {track.artist}
         </Text>
 
-        {/* Pulse rings */}
+        {/* Audio-reactive rings */}
         <PulseRing color={track.color} isActive={isCurrentlyPlaying} />
-
       </group>
     </group>
   );
 }
-

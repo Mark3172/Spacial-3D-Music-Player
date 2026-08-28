@@ -8,16 +8,15 @@ An immersive React Three Fiber music player that turns a trending playlist into 
 - Real album artwork loaded from the iTunes Search API
 - 3D card carousel with hover tilt, active-card glow, breathing pulse, and expanding rings
 - Smooth camera focus and zoom-out interaction for selected cards
-- Centered circular YouTube preview for tracks with an available video ID
-- Animated cover-art fallback and official-video link when no video ID is configured
 - Audio preview playback with play/pause, previous, next, seeking, shuffle, repeat, mute, and volume controls
 - Searchable track list drawer with keyboard Escape support
+- Keyboard shortcuts for playback, navigation, seeking, volume, mute, and the track list
 
 ## Requirements
 
 - Node.js 18 or newer
 - npm
-- Internet access for album artwork, YouTube previews, and iTunes audio previews
+- Internet access for album artwork and iTunes audio previews
 
 ## Run Locally
 
@@ -40,8 +39,6 @@ npm run preview
 The project uses third-party services for prototype media:
 
 - iTunes Search API supplies artwork, metadata, and short audio previews.
-- YouTube embeds provide video previews for tracks with configured `videoId` values.
-- Tracks without a `videoId` show their cover artwork and link to an official-video search.
 
 These sources provide previews only. Full-song streaming requires a licensed provider integration such as Spotify or Apple Music.
 
@@ -51,10 +48,22 @@ These sources provide previews only. Full-song streaming requires a licensed pro
 src/
 	canvas/       React Three Fiber scene, carousel, cards, camera, and effects
 	data/         Trending track catalog
-	hooks/        Artwork and media lookup hooks
+	hooks/        Artwork and audio preview lookup hooks
 	store/        Zustand player state and playback actions
-	ui/           Player controls, track list, and video preview overlay
+	ui/           Player controls, track list, progress bar, and track information
 ```
+
+## Keyboard Controls
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play or pause |
+| `ArrowLeft` / `ArrowRight` | Previous or next track |
+| `Shift` + `ArrowLeft` / `ArrowRight` | Seek backward or forward |
+| `ArrowUp` / `ArrowDown` | Increase or decrease volume |
+| `M` | Mute or restore volume |
+| `L` | Open or close the track list |
+| `Escape` | Close the track list |
 
 ## GitHub
 
